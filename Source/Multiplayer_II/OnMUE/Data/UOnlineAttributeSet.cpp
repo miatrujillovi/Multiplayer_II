@@ -2,6 +2,8 @@
 
 
 #include "OnMUE/Data/UOnlineAttributeSet.h"
+#include "GameplayEffectExtension.h"
+#include "Multiplayer_IICharacter.h"
 #include "Net/UnrealNetwork.h"
 
 
@@ -41,4 +43,34 @@ void UUOnlineAttributeSet::OnRep_Stamina(const FGameplayAttributeData& OldStamin
 void UUOnlineAttributeSet::OnRep_Armor(const FGameplayAttributeData& OldArmor)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(UUOnlineAttributeSet, Armor, OldArmor);
+}
+
+void UUOnlineAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
+{
+	Super::PreAttributeChange(Attribute, NewValue);
+	
+	if (Attribute == GetHealthAttribute())
+	{
+		NewValue = FMath::Clamp<float>(NewValue, 0.0f, GetMaxHealth());
+	}
+}
+
+void UUOnlineAttributeSet::PostGameplayEffectExecute(const struct FGameplayEffectModCallbackData& Data)
+{
+	Super::PostGameplayEffectExecute(Data);
+	
+	if (Data.EvaluatedData.Attribute == GetHealthAttribute())
+	{
+		SetHealth(FMath::Clamp(GetHealth(), 0.0f, GetMaxHealth()));
+		
+		if (GetHealth() <= 0.0f)
+		{
+			AActor* TargetActor = Data.Target.AbilityActorInfo.IsValid() ? Data.Target.AbilityActorInfo->AvatarActor.Get() : nullptr;
+			
+			if (AMultiplayer_IICharacter* TargetCharacter = Cast<AMultiplayer_IICharacter>(TargetActor))
+			{
+				TargetCharacter->HandleDeath();
+			}
+		}
+	}
 }

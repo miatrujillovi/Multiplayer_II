@@ -138,6 +138,18 @@ protected:
 	/** Set up input action bindings */
 	virtual void SetupPlayerInputComponent(UInputComponent* InputComponent) override;
 	
+	bool bIsDead = false;
+	bool bIsSprinting = false;
+	
+	UPROPERTY(EditDefaultsOnly, Category = "Respawn")
+	float RespawnDelay = 3.0f;
+	
+	FTimerHandle RespawnTimerHandle;
+	
+	void RespawnPlayer();
+	
+	void ResetAttributesForRespawn();
+	
 
 public:
 
@@ -155,6 +167,11 @@ public:
 	
 	UFUNCTION(BlueprintCallable, Category = "State")
 	void ToggleStun(bool bIsStunned);
+	
+	void HandleDeath();
+	
+	UFUNCTION(NetMulticast, Reliable)
+	void Multicast_OnDeath();
 	
 private:
 	//Tag Cache

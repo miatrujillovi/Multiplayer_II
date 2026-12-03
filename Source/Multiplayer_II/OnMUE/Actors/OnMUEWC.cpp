@@ -23,7 +23,16 @@ UOnMUEWC::UOnMUEWC()
 
 void UOnMUEWC::TryStartFire()
 {
-	AActor* OwnerActor = GetOwner();
+
+	if (UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner()))
+	{
+		FGameplayTag ShootTag = FGameplayTag::RequestGameplayTag(FName("Ability.Action.Shoot"));
+			
+		// The client ask if the activate ability with the corresponding tag
+		ASC->TryActivateAbilitiesByTag(FGameplayTagContainer(ShootTag));
+	}
+	
+	/*AActor* OwnerActor = GetOwner();
 	
 	//1. Initial Validations: Authority and Data Asset
 	//This logic must be executed in server
@@ -104,7 +113,17 @@ void UOnMUEWC::TryStartFire()
 				SourceASC->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetASC);
 			}
 		}
-	}
+	}*/
+}
+
+UWeaponData* UOnMUEWC::GetWeaponData()
+{
+	return WeaponDefinition;	
+}
+
+TSubclassOf<UGameplayEffect> UOnMUEWC::GetDamageEffectClass() const
+{
+	return WeaponDefinition ? WeaponDefinition->DamageEffect : nullptr;
 }
 
 // Called when the game starts

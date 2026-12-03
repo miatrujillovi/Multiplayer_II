@@ -19,6 +19,10 @@ public:
 	UOnMUEWC();
 	
 	void TryStartFire();
+	
+	UWeaponData* GetWeaponData();
+	
+	TSubclassOf<UGameplayEffect> GetDamageEffectClass() const;
 
 protected:
 	// Called when the game starts

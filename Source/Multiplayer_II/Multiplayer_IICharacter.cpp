@@ -12,6 +12,7 @@
 #include "OnMUE/Online/MultiplayerPlayerState.h"
 #include "GameplayTagsManager.h"
 #include "OnMUE/Data/UOnlineAttributeSet.h"
+#include "GameFramework/GameModeBase.h"
 
 #include "GameFramework/CharacterMovementComponent.h"
 #include "DrawDebugHelpers.h"
@@ -157,6 +158,43 @@ void AMultiplayer_IICharacter::BeginPlay()
 	}
 }
 
+void AMultiplayer_IICharacter::RespawnPlayer()
+{
+	if (!HasAuthority()) return;
+	
+	AController* SavedController = GetController();
+	
+	//Attributes
+	ResetAttributesForRespawn();
+	
+	//Destroy the last pawn
+	DetachFromControllerPendingDestroy();
+	Destroy();
+	
+	//Ask GameMode to Create a new pawn
+	if (SavedController && GetWorld()->GetAuthGameMode())
+	{
+		GetWorld()->GetAuthGameMode()->RestartPlayer(SavedController);
+	}
+}
+
+void AMultiplayer_IICharacter::ResetAttributesForRespawn()
+{
+	if (AMultiplayerPlayerState* OnlinePS = GetPlayerState<AMultiplayerPlayerState>())
+	{
+		if (UAbilitySystemComponent* ASC = OnlinePS->GetAbilitySystemComponent())
+		{
+			//Remove dead tag
+			ASC->RemoveLooseGameplayTag(FGameplayTag::RequestGameplayTag(FName("State.Status.Dead")));
+			
+			//Restore Health
+			const float MaxHP = ASC->GetNumericAttribute(UUOnlineAttributeSet::GetMaxHealthAttribute());
+			ASC->SetNumericAttributeBase(UUOnlineAttributeSet::GetHealthAttribute(), MaxHP);
+			ASC->SetNumericAttributeBase(UUOnlineAttributeSet::GetArmorAttribute(), 20.0f);
+		}
+	}
+}
+
 void AMultiplayer_IICharacter::OnRep_PlayerState() 
 {
 	Super::OnRep_PlayerState();
@@ -227,6 +265,36 @@ void AMultiplayer_IICharacter::ToggleStun(bool bIsStunned)
 			}
 		}
 	}
+}
+
+void AMultiplayer_IICharacter::HandleDeath()
+{
+	//Block more deaths
+	if (!HasAuthority() || bIsDead) return;
+	
+	if (AMultiplayerPlayerState* OnlinePS = GetPlayerState<AMultiplayerPlayerState>())
+	{
+		if (UAbilitySystemComponent* ASC = OnlinePS->GetAbilitySystemComponent())
+		{
+			//Cancel the abilities
+			ASC->CancelAbilities();
+			//Add the dead tag
+			ASC->AddLooseGameplayTag(FGameplayTag::RequestGameplayTag(FName("State.Status.Dead")));
+		}
+	}
+	
+	//Replicated Effects
+	Multicast_OnDeath();
+	
+	GetWorldTimerManager().SetTimer(RespawnTimerHandle, this, &AMultiplayer_IICharacter::RespawnPlayer, RespawnDelay, false);
+}
+
+void AMultiplayer_IICharacter::Multicast_OnDeath_Implementation()
+{
+	GetCharacterMovement()->DisableMovement();
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
+	GetMesh()->SetSimulatePhysics(true);
 }
 
 void AMultiplayer_IICharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -316,9 +384,20 @@ void AMultiplayer_IICharacter::DoJumpEnd()
 
 void AMultiplayer_IICharacter::DoFire()
 {
-	if (WeaponComponent)
+	if (AMultiplayerPlayerState* OnlinePS = GetPlayerState<AMultiplayerPlayerState>())
 	{
-		WeaponComponent->TryStartFire();
+		if (UAbilitySystemComponent* ASC = OnlinePS->GetAbilitySystemComponent())
+		{
+			// Ask if the player is stunned
+			if (ASC->HasMatchingGameplayTag(StunnedTag))
+			{
+				return;
+			}
+			FGameplayTag ActionMeleeTag = FGameplayTag::RequestGameplayTag(FName("Ability.Action.Shoot"));
+			
+			// The client ask if the activate ability with the corresponding tag
+			ASC->TryActivateAbilitiesByTag(FGameplayTagContainer(ActionMeleeTag));
+		}
 	}
 }
 
